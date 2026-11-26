@@ -1,0 +1,85 @@
+# FXR Studio — FX Replay Simulator
+
+A dark, FX Replay-style market replay simulator built with Streamlit and
+[TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/).
+
+The app replays historical FX and gold candles one at a time. You can place
+market orders, set stop-loss and take-profit levels, watch floating P&L, close
+positions, and review a trade log and session statistics. It is a practice tool,
+not investment advice.
+
+## Live demo
+
+`https://fxr-studio.streamlit.app` (after deployment)
+
+## What is in the app
+
+- Six instruments: EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD and XAU/USD
+  (gold futures proxy `GC=F`).
+- Five timeframes: 15 minutes, 1 hour, 4 hours, daily and weekly.
+- Bar-by-bar replay with play/pause, step forward/back, speed control, a date
+  jump and a scrub slider.
+- Dark trading layout: symbol menu, timeframe switcher, chart, replay bar,
+  order ticket and bottom trade/stats dock.
+- Market orders with volume, risk-based auto-sizing, stop loss and take profit.
+- Position P&L in USD, account equity, free margin and margin usage.
+- Spread and commission assumptions, with configurable starting balance,
+  commission, leverage and default risk.
+- Trade log, win rate, profit factor, expectancy, average win/loss, max drawdown
+  and best trade.
+- EMA 20/50 overlays, crosshair OHLC legend, entry/exit markers and horizontal
+  price lines.
+
+## Data
+
+Data is a static snapshot from Yahoo Finance, downloaded with `yfinance` and
+written to `fx_replay_component/data.js`. The app does **not** call a market data
+API at runtime, so the deployed app loads quickly and behaves reproducibly.
+
+- 15-minute: last 60 days
+- 1-hour: last 2 years
+- 4-hour: aggregated from 1-hour
+- Daily: 2010 to the snapshot date
+- Weekly: aggregated from daily
+
+To refresh the dataset:
+
+```bash
+pip install -r requirements-dev.txt
+python build_fx_data.py
+```
+
+Then commit the new `fx_replay_component/data.js`.
+
+## Run locally
+
+```bash
+pip install -r requirements.txt
+streamlit run fx_app.py
+```
+
+Open `http://localhost:8501`.
+
+## How the simulator works
+
+- The signal is the **current replay candle's close**. Orders fill at that close
+  plus/minus half the instrument spread, so there is no look-ahead.
+- P&L is converted to USD. USD-quoted pairs use the price difference directly;
+  USD-base pairs (USD/JPY, USD/CAD) divide by the exit rate. Gold uses a
+  100-ounce contract.
+- Commission is charged per lot per side. Stops and targets are checked against
+  each newly revealed candle's high/low. If both are touched in the same candle,
+  the stop is assumed to fill first.
+- The replay starts with enough history for context and leaves future candles
+  hidden. The date jump and progress slider move through the same data.
+- Positions are marked to market, but statistics use closed trades only.
+
+## Limitations
+
+- Static historical snapshot; no live prices, swap, slippage, taxes or broker
+  execution.
+- One position per session, no pending orders, no partial closes and no hedging.
+- Drawing tools are limited to horizontal price lines.
+- Gold uses futures data as a proxy for XAU/USD.
+- The simulator is an educational project, not a trading system or investment
+  advice.
