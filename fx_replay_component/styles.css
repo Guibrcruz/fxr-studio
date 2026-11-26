@@ -345,10 +345,10 @@ input[type="range"] { background: transparent; }
 
 /* ---------------- toast / modal ---------------- */
 .toast {
-  position: fixed; right: 18px; bottom: 22px; z-index: 100;
+  position: fixed; right: 18px; top: 64px; z-index: 100;
   background: var(--panel-2); border: 1px solid var(--border);
   color: var(--text); border-radius: 6px; padding: 9px 12px; font-size: 10px;
-  box-shadow: 0 10px 30px rgba(0,0,0,.5); opacity: 0; transform: translateY(8px);
+  box-shadow: 0 10px 30px rgba(0,0,0,.5); opacity: 0; transform: translateY(-8px);
   transition: opacity .18s, transform .18s; pointer-events: none; max-width: 340px;
 }
 .toast.show { opacity: 1; transform: translateY(0); }
