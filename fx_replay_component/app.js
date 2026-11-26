@@ -903,13 +903,14 @@
 
   function buildSymbolMenu() {
     const menu = $("symbolMenu");
-    const head = "<div class='sym-head'><span>Instrument</span><span>Last</span><span>24h</span></div>";
+    const head = "<div class='sym-head'><span>Instrument</span><span>Last</span><span>24h</span><span></span></div>";
     menu.innerHTML = head + DATA.pairs.map((p) => {
       const cls = p.changePct >= 0 ? "pos" : "neg";
       return "<button class='sym-row " + (p.id === state.pair.id ? "active" : "") + "' data-pair='" + p.id + "'>" +
         "<span class='nm'>" + p.label + "<small>" + (p.kind === "metal" ? "Metal · " + p.note : "Forex · " + p.quote) + "</small></span>" +
         "<span class='px'>" + fmtPairPrice(p, p.last) + "</span>" +
         "<span class='ch " + cls + "'>" + pct(p.changePct) + "</span>" +
+        "<span class='sp'>" + sparkline(p) + "</span>" +
         "</button>";
     }).join("");
     // sparkline lives in the row via CSS background? keep compact: add it under the name

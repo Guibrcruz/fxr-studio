@@ -10,7 +10,9 @@ not investment advice.
 
 ## Live demo
 
-`https://fxr-studio.streamlit.app` (after deployment)
+https://fxr-studio.streamlit.app
+
+Source: https://github.com/Guibrcruz/fxr-studio
 
 ## What is in the app
 
