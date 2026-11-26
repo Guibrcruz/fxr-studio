@@ -17,6 +17,8 @@ https://fxr-studio.streamlit.app
 
 Source: https://github.com/Guibrcruz/fxr-studio
 
+The top navigation switches between **Market Replay** and **Treasury Yield Trend**.
+
 ## What is in the app
 
 - Six instruments: EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD and XAU/USD
@@ -37,9 +39,9 @@ Source: https://github.com/Guibrcruz/fxr-studio
 
 ## Data
 
-Data is a static snapshot from Yahoo Finance, downloaded with `yfinance` and
-written to `fx_replay_component/data.js`. The app does **not** call a market data
-API at runtime, so the deployed app loads quickly and behaves reproducibly.
+Market Replay uses a static snapshot from Yahoo Finance, downloaded with `yfinance` and
+written to `fx_replay_component/data.js`. The replay loads the snapshot directly
+for fast, reproducible sessions.
 
 - 15-minute: last 60 days
 - 1-hour: last 2 years
@@ -55,6 +57,20 @@ python build_fx_data.py
 ```
 
 Then commit the new `fx_replay_component/data.js`.
+
+## Treasury Yield Trend
+
+This page backtests a monthly allocation of SPY, RSP, SPHQ and BND over
+2016–2025. It downloads adjusted ETF closes through `yfinance` and the
+3-year Treasury yield from FRED. Orders execute at the close of the second
+U.S. trading session after month-end, and the fixed mix uses the same ETFs,
+trading dates and cost assumptions.
+
+The sidebar controls the yield lookback, trading cost, equity ranks and
+equity/bond split. The default scenario reproduces the strategy notebook,
+including maximum drawdown, worst rolling 24-month return and gross and net
+Sharpe. Codex assisted with this page and its implementation. Run
+`python test_yield_trend.py` to check signal availability, order timing and fees.
 
 ## Run locally
 
