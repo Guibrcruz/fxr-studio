@@ -65,7 +65,8 @@ Open `http://localhost:8501`.
 ## How the simulator works
 
 - The signal is the **current replay candle's close**. Orders fill at that close
-  plus/minus half the instrument spread, so there is no look-ahead.
+  plus/minus half the instrument spread. This is a manual replay convention, not
+  a tick-accurate execution model.
 - P&L is converted to USD. USD-quoted pairs use the price difference directly;
   USD-base pairs (USD/JPY, USD/CAD) divide by the exit rate. Gold uses a
   100-ounce contract.

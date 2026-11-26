@@ -863,7 +863,7 @@
     $("ssNow").textContent = fmtDate(state.data[state.index][0], state.tf);
     $("ssCount").textContent = num(state.index - state.startIndex + 1, 0);
     $("ssData").textContent = DATA.generated;
-    $("sessionNote").textContent = "Historical snapshot from " + DATA.source + ". Replay reveals one candle at a time; spread, commission and leverage are assumptions, not broker quotes.";
+    $("sessionNote").textContent = "Historical snapshot from " + DATA.source + ". Replay reveals one candle at a time; spread, commission and leverage are assumptions, not broker quotes. Educational simulator, not investment advice.";
   }
 
   function updateAll() {
