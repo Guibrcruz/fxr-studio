@@ -3,6 +3,9 @@
 A dark, FX Replay-style market replay simulator built with Streamlit and
 [TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/).
 
+Charting by TradingView Lightweight Charts v4.2.0 (Apache 2.0), vendored in
+`fx_replay_component/lightweight-charts.standalone.production.js`.
+
 The app replays historical FX and gold candles one at a time. You can place
 market orders, set stop-loss and take-profit levels, watch floating P&L, close
 positions, and review a trade log and session statistics. It is a practice tool,
