@@ -29,7 +29,7 @@ TICKERS = ["SPY", "RSP", "SPHQ", "BND"]
 st.set_page_config(
     page_title="Treasury Yield Trend | FXR Studio",
     layout="wide",
-    initial_sidebar_state="auto",
+    initial_sidebar_state="expanded",
 )
 
 st.markdown(
@@ -619,7 +619,7 @@ with tab_perf:
     st.subheader("Headline measures")
     perf = pd.DataFrame(
         {
-            "Yield trend": [
+            "Strategy": [
                 f"{metrics['CAGR']:.2%}",
                 f"{metrics['ArithmeticReturn']:.2%}",
                 f"{metrics['Volatility']:.2%}",
@@ -672,9 +672,11 @@ with tab_perf:
     st.dataframe(perf, width="stretch")
 
     st.subheader("Calendar-year returns")
-    cal = pd.DataFrame(payload["calendar"]).set_index("year")
+    cal = pd.DataFrame(payload["calendar"]).set_index("year").rename(
+        columns={"strategy": "Strategy", "fixed": "Fixed mix", "spy": "SPY"}
+    )
     st.dataframe(
-        cal.style.format({"strategy": "{:.2%}", "fixed": "{:.2%}", "spy": "{:.2%}"}),
+        cal.style.format({"Strategy": "{:.2%}", "Fixed mix": "{:.2%}", "SPY": "{:.2%}"}),
         width="stretch",
     )
 
@@ -692,7 +694,7 @@ with tab_risk:
     st.subheader("Overlapping 24-month outcomes")
     risk = pd.DataFrame(
         {
-            "Yield trend": [
+            "Strategy": [
                 f"{rolling.loc['Worst', 'Strategy']:.2%}",
                 f"{rolling.loc['Median', 'Strategy']:.2%}",
                 f"{rolling.loc['Best', 'Strategy']:.2%}",

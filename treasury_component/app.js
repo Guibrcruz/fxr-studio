@@ -208,8 +208,8 @@
   /* ------------------------------------------------------------------ */
   function renderGrowth(chart) {
     const p = state.payload;
-    const s = chart.addLineSeries({ color: COLORS.strategy, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "Yield trend" });
-    const f = chart.addLineSeries({ color: COLORS.fixed, lineWidth: 1.4, lineStyle: LightweightCharts.LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, title: "Fixed mix" });
+    const s = chart.addLineSeries({ color: COLORS.strategy, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "Strategy" });
+    const f = chart.addLineSeries({ color: COLORS.fixed, lineWidth: 1.4, lineStyle: LightweightCharts.LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, title: "" });
     const b = chart.addLineSeries({ color: COLORS.spy, lineWidth: 1.2, priceLineVisible: false, lastValueVisible: true, title: "SPY" });
     s.setData(p.growth.strategy);
     f.setData(p.growth.fixed);
@@ -223,7 +223,7 @@
       if (!param.time) { setGrowthLegend(); return; }
       const sv = param.seriesData.get(s), fv = param.seriesData.get(f), bv = param.seriesData.get(b);
       $("legend").innerHTML =
-        "<span style='color:" + COLORS.strategy + "'>Yield trend</span> <b>" + fmtX(sv && sv.value) + "</b>" +
+        "<span style='color:" + COLORS.strategy + "'>Strategy</span> <b>" + fmtX(sv && sv.value) + "</b>" +
         " · <span style='color:" + COLORS.fixed + "'>Fixed mix</span> <b>" + fmtX(fv && fv.value) + "</b>" +
         " · <span style='color:" + COLORS.spy + "'>SPY</span> <b>" + fmtX(bv && bv.value) + "</b>" +
         " · <span class='muted'>" + fmtDate(param.time) + "</span>";
@@ -234,7 +234,7 @@
   function setGrowthLegend() {
     const f = state.payload.growth.final;
     $("legend").innerHTML =
-      "<span style='color:" + COLORS.strategy + "'>Yield trend</span> <b>" + fmtX(f.strategy) + "</b>" +
+      "<span style='color:" + COLORS.strategy + "'>Strategy</span> <b>" + fmtX(f.strategy) + "</b>" +
       " · <span style='color:" + COLORS.fixed + "'>Fixed mix</span> <b>" + fmtX(f.fixed) + "</b>" +
       " · <span style='color:" + COLORS.spy + "'>SPY</span> <b>" + fmtX(f.spy) + "</b>";
   }
@@ -403,7 +403,7 @@
       lineWidth: 1.6,
       priceLineVisible: false,
       lastValueVisible: true,
-      title: "Yield trend",
+      title: "Strategy",
       priceFormat: pctFormat(),
     });
     const f = chart.addLineSeries({ color: COLORS.fixed, lineWidth: 1.2, lineStyle: LightweightCharts.LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, title: "Fixed mix", priceFormat: pctFormat() });
@@ -416,7 +416,7 @@
       if (!param.time) { setDrawdownLegend(); return; }
       const sv = param.seriesData.get(s), fv = param.seriesData.get(f), bv = param.seriesData.get(b);
       $("legend").innerHTML =
-        "<span style='color:" + COLORS.strategy + "'>Yield trend</span> <b>" + fmtPct(sv && sv.value) + "</b>" +
+        "<span style='color:" + COLORS.strategy + "'>Strategy</span> <b>" + fmtPct(sv && sv.value) + "</b>" +
         " · <span style='color:" + COLORS.fixed + "'>Fixed mix</span> <b>" + fmtPct(fv && fv.value) + "</b>" +
         " · <span style='color:" + COLORS.spy + "'>SPY</span> <b>" + fmtPct(bv && bv.value) + "</b>" +
         " · <span class='muted'>" + fmtDate(param.time) + "</span>";
@@ -427,14 +427,14 @@
   function setDrawdownLegend() {
     const m = state.payload.drawdown.max;
     $("legend").innerHTML =
-      "Max drawdown · <span style='color:" + COLORS.strategy + "'>Yield</span> <b>" + fmtPct(m.strategy) + "</b>" +
-      " · <span style='color:" + COLORS.fixed + "'>Fixed</span> <b>" + fmtPct(m.fixed) + "</b>" +
+      "Max drawdown · <span style='color:" + COLORS.strategy + "'>Strategy</span> <b>" + fmtPct(m.strategy) + "</b>" +
+      " · <span style='color:" + COLORS.fixed + "'>Fixed mix</span> <b>" + fmtPct(m.fixed) + "</b>" +
       " · <span style='color:" + COLORS.spy + "'>SPY</span> <b>" + fmtPct(m.spy) + "</b>";
   }
 
   function renderRolling(chart) {
     const p = state.payload;
-    const s = chart.addLineSeries({ color: COLORS.strategy, lineWidth: 1.8, priceLineVisible: false, lastValueVisible: true, title: "Yield trend", priceFormat: pctFormat() });
+    const s = chart.addLineSeries({ color: COLORS.strategy, lineWidth: 1.8, priceLineVisible: false, lastValueVisible: true, title: "Strategy", priceFormat: pctFormat() });
     const f = chart.addLineSeries({ color: COLORS.fixed, lineWidth: 1.2, lineStyle: LightweightCharts.LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, title: "Fixed mix", priceFormat: pctFormat() });
     const b = chart.addLineSeries({ color: COLORS.spy, lineWidth: 1.1, priceLineVisible: false, lastValueVisible: true, title: "SPY", priceFormat: pctFormat() });
     s.setData(p.rolling.strategy);
@@ -446,7 +446,7 @@
       if (!param.time) { setRollingLegend(); return; }
       const sv = param.seriesData.get(s), fv = param.seriesData.get(f), bv = param.seriesData.get(b);
       $("legend").innerHTML =
-        "<span style='color:" + COLORS.strategy + "'>Yield trend</span> <b>" + fmtPct(sv && sv.value) + "</b>" +
+        "<span style='color:" + COLORS.strategy + "'>Strategy</span> <b>" + fmtPct(sv && sv.value) + "</b>" +
         " · <span style='color:" + COLORS.fixed + "'>Fixed mix</span> <b>" + fmtPct(fv && fv.value) + "</b>" +
         " · <span style='color:" + COLORS.spy + "'>SPY</span> <b>" + fmtPct(bv && bv.value) + "</b>" +
         " · <span class='muted'>" + fmtDate(param.time) + "</span>";
@@ -479,7 +479,7 @@
       rolling: "Rolling 24-month return",
     };
     const notes = {
-      growth: state.log ? "Log scale · all series start at 1" : "Linear scale · all series start at 1",
+      growth: "Teal = strategy (net) · orange dashed = fixed mix · gray = SPY" + (state.log ? " · log scale" : " · linear scale"),
       price: "Adjusted OHLC · " + p.prices.mode + "; full log in Trades & costs",
       exposure: "Daily weights after each rebalance · equity sleeve vs BND",
       signal: "Month-end 3-year yield · arrows mark Falling / Rising regime changes",
