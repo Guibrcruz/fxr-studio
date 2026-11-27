@@ -85,7 +85,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   .brand-tag, .strategy-sub, #dataDate, .data-pill .sep, #statsLine { display: none; }
   .strategy { margin-left: 0; }
   #topbar { gap: 8px; padding: 0 8px; }
-  .legend { display: none; }
+  .legend { font-size: 8.5px; }
   .view-note { display: none; }
 }
 @media (max-width: 560px) {
