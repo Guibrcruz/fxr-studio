@@ -59,10 +59,14 @@ def download_prices(
         if "Close" in first_level:
             close = raw["Close"].copy()
             open_ = raw["Open"].copy()
+            high = raw["High"].copy()
+            low = raw["Low"].copy()
             volume = raw["Volume"].copy() if "Volume" in first_level else None
         else:
             close = raw.xs("Close", axis=1, level=1).copy()
             open_ = raw.xs("Open", axis=1, level=1).copy()
+            high = raw.xs("High", axis=1, level=1).copy()
+            low = raw.xs("Low", axis=1, level=1).copy()
             volume = (
                 raw.xs("Volume", axis=1, level=1).copy()
                 if "Volume" in raw.columns.get_level_values(1)
@@ -73,14 +77,20 @@ def download_prices(
             raise ValueError("Could not find a Close column in the downloaded data.")
         close = raw[["Close"]].copy()
         open_ = raw[["Open"]].copy()
+        high = raw[["High"]].copy()
+        low = raw[["Low"]].copy()
         volume = raw[["Volume"]].copy() if "Volume" in raw.columns else None
         close.columns = [tickers[0]]
         open_.columns = [tickers[0]]
+        high.columns = [tickers[0]]
+        low.columns = [tickers[0]]
         if volume is not None:
             volume.columns = [tickers[0]]
 
     close = close.reindex(columns=all_tickers)
     open_ = open_.reindex(columns=all_tickers)
+    high = high.reindex(columns=all_tickers)
+    low = low.reindex(columns=all_tickers)
     if volume is not None:
         volume = volume.reindex(columns=all_tickers)
 
@@ -91,11 +101,15 @@ def download_prices(
     calendar = calendar.tz_localize(None) if calendar.tz is not None else calendar
     close = close.reindex(calendar)
     open_ = open_.reindex(calendar)
+    high = high.reindex(calendar)
+    low = low.reindex(calendar)
     if volume is not None:
         volume = volume.reindex(calendar)
 
     return {
         "open": open_,
+        "high": high,
+        "low": low,
         "close": close,
         "volume": volume,
         "calendar": calendar,
@@ -120,10 +134,21 @@ def download_month_end_3y_yield(start: str, end: str) -> pd.Series:
     return monthly.rename("DGS3")
 
 
-def download_yield_trend_inputs() -> tuple[pd.DataFrame, pd.Series]:
+def download_yield_trend_data() -> tuple[dict, pd.Series]:
+    """Full OHLC snapshot plus the FRED month-end 3-year yield."""
     end_exclusive = (pd.Timestamp(YIELD_END) + pd.Timedelta(days=1)).date().isoformat()
-    prices = download_prices([*YIELD_EQUITIES, YIELD_BOND], start=YIELD_WARMUP_START, end=end_exclusive)
-    return prices["close"], download_month_end_3y_yield(YIELD_WARMUP_START, YIELD_END)
+    prices = download_prices(
+        [*YIELD_EQUITIES, YIELD_BOND],
+        start=YIELD_WARMUP_START,
+        end=end_exclusive,
+    )
+    return prices, download_month_end_3y_yield(YIELD_WARMUP_START, YIELD_END)
+
+
+def download_yield_trend_inputs() -> tuple[pd.DataFrame, pd.Series]:
+    """Backwards-compatible close-only loader used by the original page/tests."""
+    prices, monthly_yield = download_yield_trend_data()
+    return prices["close"], monthly_yield
 
 
 def yield_trend_targets(
@@ -207,6 +232,7 @@ def run_monthly_etf_backtest(
     cost = cost_bps / 10_000
     equity_rows = []
     trade_rows = []
+    weight_rows = []
     for day, price in enumerate(prices):
         marked_holdings = shares * price
         nav = cash + marked_holdings.sum()
@@ -229,11 +255,14 @@ def run_monthly_etf_backtest(
             cash = 0.0
             marked_holdings = allocation
         invested = marked_holdings.sum()
-        equity_rows.append((cash + invested, cash, invested))
+        nav = cash + invested
+        weight_rows.append(marked_holdings / nav if nav > 0 else np.zeros(len(targets.columns)))
+        equity_rows.append((nav, cash, invested))
 
     equity = pd.DataFrame(equity_rows, index=close.index, columns=["Equity", "Cash", "Invested"])
     trades = pd.DataFrame(trade_rows, columns=["SignalDate", "ExecDate", "Ticker", "Action", "Price", "Notional", "Fee"])
-    return {"equity": equity, "trades": trades}
+    daily_weights = pd.DataFrame(weight_rows, index=close.index, columns=targets.columns)
+    return {"equity": equity, "trades": trades, "weights": daily_weights}
 
 
 def performance_metrics(
@@ -354,6 +383,8 @@ def run_yield_trend_scenario(
     first_if_rising: str = YIELD_TREND_BASELINE["first_if_rising"],
     lookback_months: int = YIELD_TREND_BASELINE["lookback_months"],
     cost_bps: float = YIELD_TREND_BASELINE["cost_bps"],
+    lag: int = 2,
+    initial_cash: float = 100_000.0,
 ) -> dict:
     """Run the 2016–2025 yield trend and its fixed-weight comparator."""
     state_weights, targets = yield_trend_targets(
@@ -370,10 +401,20 @@ def run_yield_trend_scenario(
         [state_weights.mean().to_dict()] * len(targets),
         index=targets.index,
     )
-    strategy = run_monthly_etf_backtest(prices, targets, cost_bps=cost_bps)
-    policy = run_monthly_etf_backtest(prices, fixed_targets, cost_bps=cost_bps)
-    gross_strategy = run_monthly_etf_backtest(prices, targets, cost_bps=0) if cost_bps else strategy
-    gross_policy = run_monthly_etf_backtest(prices, fixed_targets, cost_bps=0) if cost_bps else policy
+    strategy = run_monthly_etf_backtest(
+        prices, targets, lag=lag, cost_bps=cost_bps, initial_cash=initial_cash
+    )
+    policy = run_monthly_etf_backtest(
+        prices, fixed_targets, lag=lag, cost_bps=cost_bps, initial_cash=initial_cash
+    )
+    gross_strategy = (
+        run_monthly_etf_backtest(prices, targets, lag=lag, cost_bps=0, initial_cash=initial_cash)
+        if cost_bps else strategy
+    )
+    gross_policy = (
+        run_monthly_etf_backtest(prices, fixed_targets, lag=lag, cost_bps=0, initial_cash=initial_cash)
+        if cost_bps else policy
+    )
     spy = prices[DEFAULT_BENCHMARK]
     rf_annual = close[DEFAULT_RF].ffill().shift(1) / 100.0
     rf_daily = ((1.0 + rf_annual) ** (1.0 / TRADING_DAYS) - 1.0).loc[prices.index]
@@ -385,6 +426,8 @@ def run_yield_trend_scenario(
         "spy": spy,
         "rf_daily": rf_daily,
         "state_weights": state_weights,
+        "targets": targets,
+        "monthly_yield": monthly_yield,
     }
 
 

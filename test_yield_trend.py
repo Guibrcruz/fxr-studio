@@ -50,6 +50,11 @@ def test_yield_trend():
     assert np.isclose(equity.iloc[6], mark_before_trade - trades["Fee"].iloc[1:].sum())
     assert np.isclose(equity.iloc[7], equity.iloc[6] * 1.5)
 
+    weights = result["weights"]
+    assert np.allclose(weights.iloc[0], 0.0)
+    assert np.isclose(weights.iloc[2].sum(), 1.0)
+    assert np.isclose(weights.iloc[2]["SPY"], 1.0)
+
 
 if __name__ == "__main__":
     test_yield_trend()
