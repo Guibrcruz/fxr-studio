@@ -49,6 +49,11 @@ page = st.navigation(
             title="Treasury Yield Trend",
             url_path="Treasury_Yield_Trend",
         ),
+        st.Page(
+            "views/momentum_lowvol.py",
+            title="Momentum × Low Vol",
+            url_path="Momentum_Low_Vol",
+        ),
     ],
     position="top",
 )

@@ -13,3 +13,8 @@ treasury_chart = components.declare_component(
     "treasury_chart",
     path=str(ROOT / "treasury_component"),
 )
+
+factor_chart = components.declare_component(
+    "factor_chart",
+    path=str(ROOT / "factor_component"),
+)
