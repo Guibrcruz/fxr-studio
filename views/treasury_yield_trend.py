@@ -515,7 +515,11 @@ with st.sidebar:
         3,
         step=1,
         key="lag",
-        help="Month-end signal; trade at the close of the lag-th session after month-end.",
+        help=(
+            "Delays execution only; the month-end signal is fixed and is not re-checked. "
+            "A later yield reversal does not cancel the trade. Use the confirmation band "
+            "to require a persistent move."
+        ),
     )
     capital = st.number_input(
         "Initial capital (USD)",
@@ -941,6 +945,12 @@ with tab_method:
         "second, and SPY ranks third. The bond sleeve is BND. A confirmation band holds the "
         "prior regime until the yield change clears the band. Orders execute at the close of the "
         "second U.S. trading session after the signal."
+    )
+    st.markdown(
+        "**Execution lag:** the lag shifts the trade date only. It does not re-check or cancel "
+        "the signal, so a yield reversal after the signal does not prevent the trade. The "
+        "baseline t+2 gives the month-end FRED yield time to be published. Higher lags change "
+        "results through one-day price timing, not through a different signal."
     )
     st.markdown(
         f"""
