@@ -690,6 +690,78 @@ with tab_perf:
         "after drift. The fixed mix is the average of the two states."
     )
 
+    st.subheader("Strategy vs fixed mix")
+    strategy_returns = m.pct_change().dropna()
+    policy_returns = pm.pct_change().dropna()
+    active_returns = strategy_returns - policy_returns
+    correlation = strategy_returns.corr(policy_returns)
+    tracking_error = active_returns.std(ddof=1) * np.sqrt(252)
+    ir_fixed = (
+        active_returns.mean() / active_returns.std(ddof=1) * np.sqrt(252)
+        if active_returns.std(ddof=1) > 0
+        else np.nan
+    )
+    falling_bnd = float(result["state_weights"].loc["Falling", "BND"])
+    rising_bnd = float(result["state_weights"].loc["Rising", "BND"])
+    target_bnd = result["targets"]["BND"]
+    state = pd.Series(
+        np.where(
+            (target_bnd - falling_bnd).abs() <= (target_bnd - rising_bnd).abs(),
+            "Falling",
+            "Rising",
+        ),
+        index=result["targets"].index,
+    )
+    switches = int((state != state.shift()).sum() - 1)
+    average_run = len(state) / max(switches, 1)
+    counts = state.value_counts()
+    average_weight_gap = float(
+        (result["strategy"]["weights"] - result["policy"]["weights"]).abs().sum(axis=1).mean()
+    )
+
+    compare = pd.DataFrame(
+        {
+            "Strategy": [
+                f"{metrics['CAGR']:.2%}",
+                f"{metrics['Volatility']:.2%}",
+                f"{metrics['Sharpe']:.2f}",
+                f"{metrics['MaxDrawdown']:.2%}",
+            ],
+            "Fixed mix": [
+                f"{policy_metrics['CAGR']:.2%}",
+                f"{policy_metrics['Volatility']:.2%}",
+                f"{policy_metrics['Sharpe']:.2f}",
+                f"{policy_metrics['MaxDrawdown']:.2%}",
+            ],
+            "Difference": [
+                f"{metrics['CAGR'] - policy_metrics['CAGR']:+.2%}",
+                f"{metrics['Volatility'] - policy_metrics['Volatility']:+.2%}",
+                f"{metrics['Sharpe'] - policy_metrics['Sharpe']:+.2f}",
+                f"{metrics['MaxDrawdown'] - policy_metrics['MaxDrawdown']:+.2%}",
+            ],
+        },
+        index=["CAGR, net", "Volatility", "Sharpe", "Maximum drawdown"],
+    )
+    st.dataframe(compare, width="stretch")
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Daily return correlation", f"{correlation:.2f}")
+    c2.metric("Tracking error vs fixed", f"{tracking_error:.2%}")
+    c3.metric("Regime switches", switches)
+    c4.metric("Average regime", f"{average_run:.1f} months")
+    st.caption(
+        f"Months falling / rising: **{int(counts.get('Falling', 0))} / {int(counts.get('Rising', 0))}** · "
+        f"average absolute weight difference: **{average_weight_gap:.1%}** · "
+        f"information ratio vs fixed mix: **{ir_fixed:.2f}**."
+    )
+    st.caption(
+        "The fixed mix is the average of the two target states. A fast signal that switches often "
+        "and spends roughly equal time in each state will track that average closely. The strategy's "
+        "allocations still differ materially, but the timing adds little return. Slower lookbacks "
+        "reduce switches but do not automatically improve results — use the cost and lookback "
+        "sensitivity tables in Trades & costs to compare."
+    )
+
 with tab_risk:
     st.subheader("Overlapping 24-month outcomes")
     risk = pd.DataFrame(

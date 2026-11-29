@@ -545,7 +545,9 @@
         state.chart.priceScale("right").applyOptions({
           mode: state.log ? LightweightCharts.PriceScaleMode.Logarithmic : LightweightCharts.PriceScaleMode.Normal,
         });
-        $("chartNote").textContent = (state.log ? "Log scale" : "Linear scale") + " · all series start at 1";
+        $("chartNote").textContent =
+          "Teal = strategy (net) · orange dashed = fixed mix · gray = SPY" +
+          (state.log ? " · log scale" : " · linear scale");
       }
     });
     window.addEventListener("resize", () => {
@@ -558,9 +560,28 @@
     $("logBtn").classList.toggle("active", state.log);
   }
 
+  function keepSidebarOpen() {
+    try {
+      const doc = window.parent.document;
+      const sidebar = doc.querySelector('[data-testid="stSidebar"]');
+      if (!sidebar || sidebar.getBoundingClientRect().width >= 50) return;
+      const button = doc.querySelector('[data-testid="stExpandSidebarButton"]');
+      if (button) button.click();
+    } catch (e) {
+      /* The component can also run outside the Streamlit page. */
+    }
+  }
+
+  function pinSidebar() {
+    keepSidebarOpen();
+    setTimeout(keepSidebarOpen, 150);
+    setTimeout(keepSidebarOpen, 600);
+  }
+
   function applyPayload(payload) {
     state.payload = payload;
     render();
+    pinSidebar();
   }
 
   window.addEventListener("message", (event) => {
@@ -574,6 +595,7 @@
     window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 }, "*");
     setFrameHeight();
     bind();
+    pinSidebar();
     const el = $("chart");
     if (el && !el.dataset.ready) {
       el.dataset.ready = "1";
