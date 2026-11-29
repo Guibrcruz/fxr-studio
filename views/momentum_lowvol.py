@@ -643,11 +643,21 @@ if factors is not None:
 if factor_stats:
     strategy_alpha = factor_stats["strategy"]
     static_alpha = factor_stats["static"]
+    strategy_sig_text = (
+        "statistically significant"
+        if abs(strategy_alpha["alpha_t"]) >= 1.96
+        else "not statistically significant"
+    )
+    static_sig_text = (
+        "statistically significant"
+        if abs(static_alpha["alpha_t"]) >= 1.96
+        else "not statistically significant"
+    )
     alpha_kpi_label = "Alpha, FF5+MOM"
     alpha_kpi_value = f"{strategy_alpha['alpha']:.2%}"
     alpha_kpi_help = (
         f"Annualized FF5 + momentum intercept; t = {strategy_alpha['alpha_t']:.2f}, "
-        "not significant at the 5% level. "
+        f"{strategy_sig_text} at the 5% level. "
         f"Factor sample {strategy_alpha['start']} to {strategy_alpha['end']}."
     )
 else:
@@ -679,8 +689,9 @@ if factor_stats:
     alpha_reading_text = (
         f"**What the alpha says:** the FF5 + momentum alpha is {strategy_alpha['alpha']:.2%} "
         f"(t {strategy_alpha['alpha_t']:.2f}) for the strategy and {static_alpha['alpha']:.2%} "
-        f"(t {static_alpha['alpha_t']:.2f}) for the static mix. Neither alpha is statistically "
-        "significant. The pair's return is explained by its loadings, especially momentum "
+        f"(t {static_alpha['alpha_t']:.2f}) for the static mix. The strategy alpha is "
+        f"{strategy_sig_text} and the static alpha is {static_sig_text} at the 5% level. "
+        "The pair's return is explained by its loadings, especially momentum "
         f"({strategy_alpha['betas']['Mom']:+.2f}, t {strategy_alpha['t_stats']['Mom']:+.1f}), "
         "not by an intercept. The drawdown overlay changes the path and the risk, not the "
         "factor-adjusted alpha."
@@ -825,7 +836,7 @@ with tab_perf:
             f"regression sample is {factor_stats['strategy']['start']} to "
             f"{factor_stats['strategy']['end']}, shorter than the price sample. An alpha near "
             "zero means the return is explained by factor exposure, not by the intercept. "
-            "The alpha is not statistically distinguishable from zero."
+            f"The strategy alpha is {strategy_sig_text} at the 5% level."
         )
 
     st.subheader("Calendar-year returns")
