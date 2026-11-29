@@ -23,6 +23,7 @@ from treasury_yield import (
     rolling_outcomes,
     run_monthly_etf_backtest,
 )
+from factor_model import ff5_momentum_regression
 
 MOMENTUM = "MTUM"
 LOW_VOL = "USMV"
@@ -207,8 +208,14 @@ def run_factor_scenario(
     }
 
 
-def factor_metrics(result: Mapping) -> pd.DataFrame:
-    """Report the same performance measures for the notebook and Streamlit."""
+def factor_metrics(
+    result: Mapping, factors: pd.DataFrame | None = None
+) -> pd.DataFrame:
+    """Report the same performance measures for the notebook and Streamlit.
+
+    When ``factors`` is supplied, alpha is the FF5 + momentum intercept;
+    otherwise the table falls back to the CAPM alpha and labels it explicitly.
+    """
     spy = result["spy"]
     rf_daily = result["rf_daily"]
     static_label = f"Static {result['mtum_weight']:.0%}/{1 - result['mtum_weight']:.0%}"
@@ -218,15 +225,22 @@ def factor_metrics(result: Mapping) -> pd.DataFrame:
         net = performance_metrics(equity, spy, rf_daily)
         gross = performance_metrics(result[f"gross_{key}"]["equity"], spy, rf_daily)
         rolling = rolling_outcomes(equity, spy)["summary"]
-        columns[label] = {
+        row = {
             "Maximum drawdown": net["MaxDrawdown"],
             "Worst rolling 24 months": rolling.loc["Worst", "Strategy"],
             "Net Sharpe": net["Sharpe"],
             "Gross Sharpe": gross["Sharpe"],
             "Annualized average return": net["ArithmeticReturn"],
             "Annualized volatility": net["Volatility"],
-            "Annualized alpha vs SPY": net["Alpha"],
             "Beta vs SPY": net["Beta"],
             "Information ratio vs SPY": net["InformationRatio"],
         }
+        if factors is not None:
+            alpha = ff5_momentum_regression(equity["Equity"].pct_change(), factors)
+            row["Alpha, FF5 + momentum"] = alpha["alpha"]
+            row["Alpha t-stat, FF5 + momentum"] = alpha["alpha_t"]
+        else:
+            row["CAPM alpha vs SPY"] = net["Alpha"]
+            row["CAPM alpha t-stat"] = net["AlphaT"]
+        columns[label] = row
     return pd.DataFrame(columns)

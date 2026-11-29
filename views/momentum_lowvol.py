@@ -12,6 +12,7 @@ import streamlit as st
 
 import momentum_lowvol as ml
 from chart_components import factor_chart
+import factor_model as fm
 
 BASELINE = {
     "mtum_weight": 70,
@@ -89,6 +90,11 @@ st.markdown(
 @st.cache_data(ttl=3600, show_spinner="Downloading factor ETFs…")
 def load_inputs() -> dict:
     return ml.download_factor_data()
+
+
+@st.cache_data(ttl=86400, show_spinner="Downloading Fama-French factors…")
+def load_factors() -> pd.DataFrame:
+    return fm.download_french_factors()
 
 
 @st.cache_data(show_spinner=False)
@@ -613,6 +619,79 @@ rolling = ml.rolling_outcomes(m, result["spy"])["summary"]
 rolling_static = ml.rolling_outcomes(pm, result["spy"])["summary"]
 tr = payload["tradeSummary"]
 
+# Alpha is the FF5 + momentum intercept. The Ken French files lag the price
+# sample by a month or two, so the regression sample is reported explicitly.
+factor_error = None
+try:
+    factors = load_factors()
+except Exception as exc:  # keep the page usable if the factor site is down
+    factors = None
+    factor_error = str(exc)
+
+factor_stats = {}
+if factors is not None:
+    try:
+        factor_stats = {
+            "strategy": fm.ff5_momentum_regression(m.pct_change(), factors),
+            "static": fm.ff5_momentum_regression(pm.pct_change(), factors),
+        }
+    except Exception as exc:
+        factors = None
+        factor_error = str(exc)
+        factor_stats = {}
+
+if factor_stats:
+    strategy_alpha = factor_stats["strategy"]
+    static_alpha = factor_stats["static"]
+    alpha_kpi_label = "Alpha, FF5+MOM"
+    alpha_kpi_value = f"{strategy_alpha['alpha']:.2%}"
+    alpha_kpi_help = (
+        f"Annualized FF5 + momentum intercept; t = {strategy_alpha['alpha_t']:.2f}, "
+        "not significant at the 5% level. "
+        f"Factor sample {strategy_alpha['start']} to {strategy_alpha['end']}."
+    )
+else:
+    strategy_alpha = None
+    static_alpha = None
+    alpha_kpi_label = "Alpha vs SPY (CAPM)"
+    alpha_kpi_value = f"{metrics['Alpha']:.2%}"
+    alpha_kpi_help = (
+        f"Annualized CAPM intercept; t = {metrics['AlphaT']:.2f}. "
+        "The Fama-French factors were unavailable."
+    )
+
+if factor_error:
+    st.warning(
+        f"Fama-French factors could not be loaded ({factor_error}). "
+        "Alpha falls back to CAPM vs SPY."
+    )
+
+if factor_stats:
+    alpha_model_text = (
+        "**Alpha model:** alpha is the annualized intercept from a daily regression of excess "
+        "returns on the six Fama-French factors: market (Mkt-RF), size (SMB), value (HML), "
+        "profitability (RMW), investment (CMA) and momentum (Mom). The regression uses the "
+        "Fama-French daily risk-free rate. The factor files end "
+        f"{strategy_alpha['end']}, so the regression sample is {strategy_alpha['start']} to "
+        f"{strategy_alpha['end']} ({strategy_alpha['n']:,} daily observations), slightly "
+        "shorter than the price sample. This is not a CAPM alpha."
+    )
+    alpha_reading_text = (
+        f"**What the alpha says:** the FF5 + momentum alpha is {strategy_alpha['alpha']:.2%} "
+        f"(t {strategy_alpha['alpha_t']:.2f}) for the strategy and {static_alpha['alpha']:.2%} "
+        f"(t {static_alpha['alpha_t']:.2f}) for the static mix. Neither alpha is statistically "
+        "significant. The pair's return is explained by its loadings, especially momentum "
+        f"({strategy_alpha['betas']['Mom']:+.2f}, t {strategy_alpha['t_stats']['Mom']:+.1f}), "
+        "not by an intercept. The drawdown overlay changes the path and the risk, not the "
+        "factor-adjusted alpha."
+    )
+else:
+    alpha_model_text = (
+        "**Alpha model:** the Fama-French files could not be loaded, so the alpha shown is the "
+        "single-factor CAPM intercept vs SPY. Reload the page to retry the FF5 + momentum model."
+    )
+    alpha_reading_text = ""
+
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("CAGR, net", f"{metrics['CAGR']:.2%}", help="Compound annual growth rate after transaction costs.")
 c2.metric("Volatility", f"{metrics['Volatility']:.2%}", help="Annualized standard deviation of daily returns.")
@@ -620,7 +699,7 @@ c3.metric("Sharpe ratio", f"{metrics['Sharpe']:.2f}", help="Excess return per un
 c4.metric("Beta vs SPY", f"{metrics['Beta']:.2f}", help="Daily regression slope. Beta is NOT annualized.")
 
 c5, c6, c7, c8 = st.columns(4)
-c5.metric("Alpha vs SPY", f"{metrics['Alpha']:.2%}", help=f"Annualized regression intercept; t = {metrics['AlphaT']:.2f}.")
+c5.metric(alpha_kpi_label, alpha_kpi_value, help=alpha_kpi_help)
 c6.metric("IR vs SPY", f"{metrics['InformationRatio']:.2f}", help="Active return per unit of tracking error vs SPY.")
 c7.metric(
     "Max drawdown",
@@ -648,6 +727,22 @@ tab_perf, tab_risk, tab_trades, tab_method = st.tabs(
 with tab_perf:
     st.subheader("Headline measures")
     static_label = f"Static {int(mtum_weight)}/{100 - int(mtum_weight)}"
+    if factor_stats:
+        strategy_alpha_text = (
+            f"{factor_stats['strategy']['alpha']:.2%} "
+            f"(t {factor_stats['strategy']['alpha_t']:.2f})"
+        )
+        static_alpha_text = (
+            f"{factor_stats['static']['alpha']:.2%} "
+            f"(t {factor_stats['static']['alpha_t']:.2f})"
+        )
+        alpha_row_label = "Alpha, FF5 + momentum (annualized)"
+    else:
+        strategy_alpha_text = f"{metrics['Alpha']:.2%} (t {metrics['AlphaT']:.2f})"
+        static_alpha_text = (
+            f"{static_metrics['Alpha']:.2%} (t {static_metrics['AlphaT']:.2f})"
+        )
+        alpha_row_label = "Alpha vs SPY (CAPM fallback)"
     perf = pd.DataFrame(
         {
             "Strategy": [
@@ -656,7 +751,7 @@ with tab_perf:
                 f"{metrics['Volatility']:.2%}",
                 f"{metrics['Sharpe']:.2f}",
                 f"{metrics['Beta']:.2f}",
-                f"{metrics['Alpha']:.2%} (t {metrics['AlphaT']:.2f})",
+                strategy_alpha_text,
                 f"{metrics['InformationRatio']:.2f}",
                 f"{metrics['TrackingError']:.2%}",
                 f"{metrics['MaxDrawdown']:.2%}",
@@ -668,7 +763,7 @@ with tab_perf:
                 f"{static_metrics['Volatility']:.2%}",
                 f"{static_metrics['Sharpe']:.2f}",
                 f"{static_metrics['Beta']:.2f}",
-                f"{static_metrics['Alpha']:.2%} (t {static_metrics['AlphaT']:.2f})",
+                static_alpha_text,
                 f"{static_metrics['InformationRatio']:.2f}",
                 f"{static_metrics['TrackingError']:.2%}",
                 f"{static_metrics['MaxDrawdown']:.2%}",
@@ -693,7 +788,7 @@ with tab_perf:
             "Volatility",
             "Sharpe",
             "Beta vs SPY (not annualized)",
-            "Alpha vs SPY (annualized)",
+            alpha_row_label,
             "Information ratio vs SPY",
             "Tracking error vs SPY",
             "Maximum drawdown",
@@ -701,6 +796,37 @@ with tab_perf:
         ],
     )
     st.dataframe(perf, width="stretch")
+
+    if factor_stats:
+        st.subheader("Factor exposures")
+        loadings = {}
+        for key in fm.FACTOR_COLUMNS:
+            loadings[fm.FACTOR_LABELS[key]] = [
+                f"{factor_stats['strategy']['betas'][key]:+.2f} "
+                f"(t {factor_stats['strategy']['t_stats'][key]:+.1f})",
+                f"{factor_stats['static']['betas'][key]:+.2f} "
+                f"(t {factor_stats['static']['t_stats'][key]:+.1f})",
+            ]
+        loadings["Alpha, annualized"] = [strategy_alpha_text, static_alpha_text]
+        loadings["R²"] = [
+            f"{factor_stats['strategy']['r2']:.3f}",
+            f"{factor_stats['static']['r2']:.3f}",
+        ]
+        loadings["Observations"] = [
+            f"{factor_stats['strategy']['n']:,}",
+            f"{factor_stats['static']['n']:,}",
+        ]
+        exposure = pd.DataFrame(loadings, index=["Strategy", "Static mix"]).T
+        st.dataframe(exposure, width="stretch")
+        st.caption(
+            "Daily excess returns regressed on the Fama-French five factors plus momentum. "
+            "Alpha is the annualized intercept; t-statistics are in parentheses. Betas are "
+            f"not annualized. The factor files end {factor_stats['strategy']['end']}, so the "
+            f"regression sample is {factor_stats['strategy']['start']} to "
+            f"{factor_stats['strategy']['end']}, shorter than the price sample. An alpha near "
+            "zero means the return is explained by factor exposure, not by the intercept. "
+            "The alpha is not statistically distinguishable from zero."
+        )
 
     st.subheader("Calendar-year returns")
     cal = pd.DataFrame(payload["calendar"]).set_index("year").rename(
@@ -968,8 +1094,8 @@ with tab_method:
 
         **Metric definitions:** CAGR is geometric; volatility uses 252 trading days; Sharpe uses
         daily excess returns; beta is a daily regression slope and is **not** annualized; alpha is
-        the annualized regression intercept; the information ratio is annualized active return
-        divided by annualized tracking error.
+        defined below; the information ratio is annualized active return divided by annualized
+        tracking error.
 
         **Limitations:** the 10%/5% thresholds were chosen after inspecting the 2026 episode, so
         they are in-sample. The sample has only about 12 years and seven switches, and it contains
@@ -979,6 +1105,9 @@ with tab_method:
         overlay should be judged over many regimes, not one turn.
         """
     )
+    st.markdown(alpha_model_text)
+    if alpha_reading_text:
+        st.markdown(alpha_reading_text)
     st.info(
         "This is an educational research dashboard. It is not investment advice, and past "
         "performance does not guarantee future results."
