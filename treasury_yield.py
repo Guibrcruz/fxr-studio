@@ -23,6 +23,7 @@ YIELD_TREND_BASELINE = {
     "second_if_falling": "SPHQ",
     "first_if_rising": "SPHQ",
     "lookback_months": 1,
+    "confirmation_bps": 0.0,
     "cost_bps": 5.0,
 }
 
@@ -158,13 +159,21 @@ def yield_trend_targets(
     second_if_falling: str,
     first_if_rising: str,
     lookback_months: int = 1,
+    confirmation_bps: float = 0.0,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Create state weights and monthly targets for group-selected ranks."""
+    """Create state weights and monthly targets for group-selected ranks.
+
+    ``confirmation_bps`` holds the previous regime until the yield change
+    clears the band. Zero preserves the original switch-on-any-move rule.
+    The band is expressed in basis points and converted to percentage points.
+    """
     tilts = ("RSP", "SPHQ")
     if second_if_falling not in tilts or first_if_rising not in tilts:
         raise ValueError("Choose the requested equity rank from RSP and SPHQ.")
     if equity_if_falling not in (0.3, 0.7) or lookback_months < 1:
         raise ValueError("Use one of the two equity/bond splits and a positive yield lookback.")
+    if not np.isfinite(confirmation_bps) or confirmation_bps < 0:
+        raise ValueError("The confirmation band must be a non-negative number.")
 
     rank_weights = np.asarray(YIELD_RANK_WEIGHTS) / sum(YIELD_RANK_WEIGHTS)
     third_if_falling = next(ticker for ticker in tilts if ticker != second_if_falling)
@@ -177,7 +186,28 @@ def yield_trend_targets(
     state_weights = pd.DataFrame([falling, rising], index=["Falling", "Rising"], columns=[*YIELD_EQUITIES, YIELD_BOND])
 
     changes = monthly_yield.diff(lookback_months)
-    direction = np.sign(changes).replace(0, np.nan).ffill().dropna()
+    if confirmation_bps:
+        threshold = confirmation_bps / 100.0
+        directions = []
+        current = np.nan
+        for change in changes:
+            if pd.isna(change):
+                directions.append(np.nan)
+                continue
+            if np.isnan(current):
+                if change != 0:
+                    current = 1.0 if change > 0 else -1.0
+            elif abs(change) >= threshold:
+                current = 1.0 if change > 0 else -1.0
+            directions.append(current)
+        direction = (
+            pd.Series(directions, index=changes.index)
+            .replace(0, np.nan)
+            .ffill()
+            .dropna()
+        )
+    else:
+        direction = np.sign(changes).replace(0, np.nan).ffill().dropna()
     states = direction.map({-1.0: "Falling", 1.0: "Rising"})
     targets = state_weights.loc[states].set_axis(states.index)
     return state_weights, targets
@@ -382,6 +412,7 @@ def run_yield_trend_scenario(
     second_if_falling: str = YIELD_TREND_BASELINE["second_if_falling"],
     first_if_rising: str = YIELD_TREND_BASELINE["first_if_rising"],
     lookback_months: int = YIELD_TREND_BASELINE["lookback_months"],
+    confirmation_bps: float = YIELD_TREND_BASELINE["confirmation_bps"],
     cost_bps: float = YIELD_TREND_BASELINE["cost_bps"],
     lag: int = 2,
     initial_cash: float = 100_000.0,
@@ -393,6 +424,7 @@ def run_yield_trend_scenario(
         second_if_falling=second_if_falling,
         first_if_rising=first_if_rising,
         lookback_months=lookback_months,
+        confirmation_bps=confirmation_bps,
     )
     base = pd.Timestamp(YIELD_START) - pd.Timedelta(days=1)
     prices = close.loc[base:YIELD_END]

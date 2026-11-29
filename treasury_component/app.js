@@ -387,7 +387,7 @@
     $("legend").innerHTML =
       "3Y yield <b>" + fmtYield(c.yield) + "</b>" +
       " · <span style='color:" + (c.state === "Rising" ? COLORS.rising : COLORS.falling) + "'>" + c.state + "</span>" +
-      " · lookback <b>" + c.change.toFixed(2) + "pp</b>";
+      " · last move <b>" + c.change.toFixed(2) + "pp</b>";
   }
 
   function renderDrawdown(chart) {
@@ -499,7 +499,8 @@
     $("logBtn").style.display = view === "growth" ? "" : "none";
     $("viewNote").textContent = viewNotes[view] || "";
     $("strategySub").textContent =
-      p.params.lookback + "-month yield · " + p.params.cost.toFixed(0) + " bps · t+" + p.params.lag;
+      p.params.lookback + "-month yield · " + p.params.cost.toFixed(0) + " bps · t+" + p.params.lag +
+      (p.params.confirmation > 0 ? " · " + p.params.confirmation.toFixed(0) + " bps band" : "");
 
     if (view === "growth") renderGrowth(chart);
     else if (view === "price") renderPrice(chart);

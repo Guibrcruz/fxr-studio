@@ -25,6 +25,29 @@ def test_yield_trend():
     assert np.allclose(trend["BND"], [0.7, 0.7, 0.3])
     assert trend.drop(columns="BND").idxmax(axis=1).tolist() == ["SPY", "SPY", "RSP"]
 
+    band_yield = pd.Series(
+        [3.00, 3.10, 3.08, 3.20],
+        index=pd.to_datetime(
+            ["2024-01-31", "2024-02-29", "2024-03-31", "2024-04-30"]
+        ),
+    )
+    _, no_band = pf.yield_trend_targets(
+        band_yield,
+        equity_if_falling=0.3,
+        second_if_falling="SPHQ",
+        first_if_rising="SPHQ",
+        confirmation_bps=0.0,
+    )
+    _, with_band = pf.yield_trend_targets(
+        band_yield,
+        equity_if_falling=0.3,
+        second_if_falling="SPHQ",
+        first_if_rising="SPHQ",
+        confirmation_bps=5.0,
+    )
+    assert np.allclose(no_band["BND"], [0.3, 0.7, 0.3])
+    assert np.allclose(with_band["BND"], [0.3, 0.3, 0.3])
+
     dates = pd.to_datetime([
         "2024-08-30", "2024-09-03", "2024-09-04", "2024-09-05", "2024-09-30",
         "2024-10-01", "2024-10-02", "2024-10-03",

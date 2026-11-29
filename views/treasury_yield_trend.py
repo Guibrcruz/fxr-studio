@@ -18,6 +18,7 @@ BASELINE = {
     "second_falling": "SPHQ",
     "first_rising": "SPHQ",
     "lookback": 1,
+    "confirmation": 0.0,
     "cost": 5.0,
     "lag": 2,
     "capital": 100_000.0,
@@ -97,6 +98,7 @@ def run_scenario(
     second_falling: str,
     first_rising: str,
     lookback: int,
+    confirmation: float,
     cost: float,
     lag: int,
     capital: float,
@@ -109,6 +111,7 @@ def run_scenario(
         second_if_falling=second_falling,
         first_if_rising=first_rising,
         lookback_months=int(lookback),
+        confirmation_bps=float(confirmation),
         cost_bps=float(cost),
         lag=int(lag),
         initial_cash=float(capital),
@@ -121,13 +124,14 @@ def sensitivity(
     second_falling: str,
     first_rising: str,
     lookback: int,
+    confirmation: float,
     cost: float,
     lag: int,
     capital: float,
 ) -> dict:
     prices, monthly_yield = load_inputs()
 
-    def one(cost_bps: float, lookback_months: int) -> dict:
+    def one(cost_bps: float, lookback_months: int, confirmation_bps: float) -> dict:
         result = ty.run_yield_trend_scenario(
             prices["close"],
             monthly_yield,
@@ -135,6 +139,7 @@ def sensitivity(
             second_if_falling=second_falling,
             first_if_rising=first_rising,
             lookback_months=int(lookback_months),
+            confirmation_bps=float(confirmation_bps),
             cost_bps=float(cost_bps),
             lag=int(lag),
             initial_cash=float(capital),
@@ -143,8 +148,18 @@ def sensitivity(
         return {"cagr": metrics["CAGR"], "sharpe": metrics["Sharpe"], "maxdd": metrics["MaxDrawdown"]}
 
     return {
-        "cost": [{"label": value, **one(value, lookback)} for value in [0, 5, 10, 20, 30]],
-        "lookback": [{"label": value, **one(cost, value)} for value in [1, 3, 6, 12]],
+        "cost": [
+            {"label": value, **one(value, lookback, confirmation)}
+            for value in [0, 5, 10, 20, 30]
+        ],
+        "lookback": [
+            {"label": value, **one(cost, value, confirmation)}
+            for value in [1, 3, 6, 12]
+        ],
+        "confirmation": [
+            {"label": value, **one(cost, lookback, value)}
+            for value in [0, 5, 10, 20, 30]
+        ],
     }
 
 
@@ -229,6 +244,21 @@ def map_to_trading(index: pd.DatetimeIndex, dates: pd.DatetimeIndex) -> pd.Datet
     return index[positions]
 
 
+def regime_states(result: dict) -> pd.Series:
+    """Recover the monthly Falling/Rising state from the target BND weight."""
+    falling_bnd = float(result["state_weights"].loc["Falling", "BND"])
+    rising_bnd = float(result["state_weights"].loc["Rising", "BND"])
+    target_bnd = result["targets"]["BND"]
+    return pd.Series(
+        np.where(
+            (target_bnd - falling_bnd).abs() <= (target_bnd - rising_bnd).abs(),
+            "Falling",
+            "Rising",
+        ),
+        index=result["targets"].index,
+    )
+
+
 def build_payload(result: dict, prices: dict, params: dict, baseline: bool) -> dict:
     strategy = result["strategy"]["equity"]["Equity"]
     policy = result["policy"]["equity"]["Equity"]
@@ -266,8 +296,7 @@ def build_payload(result: dict, prices: dict, params: dict, baseline: bool) -> d
     signal_series = pd.Series(yield_series.to_numpy(), index=mapped).groupby(level=0).last()
 
     lookback = int(params["lookback"])
-    direction = np.sign(yield_series.diff(lookback)).replace(0, np.nan).ffill().dropna()
-    states = direction.map({-1.0: "Falling", 1.0: "Rising"})
+    states = regime_states(result).loc[start:]
     state_dates = map_to_trading(strategy.index, states.index)
     regime = [
         {"time": d.strftime("%Y-%m-%d"), "state": state}
@@ -344,6 +373,7 @@ def build_payload(result: dict, prices: dict, params: dict, baseline: bool) -> d
             "second_falling": params["second_falling"],
             "first_rising": params["first_rising"],
             "lookback": int(params["lookback"]),
+            "confirmation": float(params["confirmation"]),
             "cost": float(params["cost"]),
             "lag": int(params["lag"]),
             "capital": float(params["capital"]),
@@ -460,6 +490,17 @@ with st.sidebar:
         key="lookback",
         help="The signal compares the month-end 3-year yield with this many months earlier.",
     )
+    confirmation = st.slider(
+        "Switch confirmation band (bps)",
+        0,
+        30,
+        step=1,
+        key="confirmation",
+        help=(
+            "Hold the current regime unless the yield change clears this band. "
+            "0 = switch on any nonzero move; 5 bps = only switch when the move is at least 0.05 pp."
+        ),
+    )
     cost = st.slider(
         "Transaction cost (bps per side)",
         0,
@@ -499,7 +540,7 @@ with st.sidebar:
         "<div class='side-note' style='margin-top:10px'>"
         "<b style='color:#c8d0dc'>Baseline</b><br>"
         "30/70 when yields fall · SPHQ first/second · 1-month lookback · "
-        "5 bps · t+2 close.<br><br>"
+        "0 bps band · 5 bps cost · t+2 close.<br><br>"
         "The fixed mix averages the two target-weight states and trades on the same dates."
         "</div>",
         unsafe_allow_html=True,
@@ -515,6 +556,7 @@ try:
         second_falling,
         first_rising,
         int(lookback),
+        float(confirmation),
         float(cost),
         int(lag),
         float(capital),
@@ -528,6 +570,7 @@ baseline = (
     and second_falling == BASELINE["second_falling"]
     and first_rising == BASELINE["first_rising"]
     and int(lookback) == BASELINE["lookback"]
+    and abs(float(confirmation) - BASELINE["confirmation"]) < 1e-9
     and abs(float(cost) - BASELINE["cost"]) < 1e-9
     and int(lag) == BASELINE["lag"]
     and int(capital) == int(BASELINE["capital"])
@@ -538,6 +581,7 @@ params = {
     "second_falling": second_falling,
     "first_rising": first_rising,
     "lookback": int(lookback),
+    "confirmation": float(confirmation),
     "cost": float(cost),
     "lag": int(lag),
     "capital": float(capital),
@@ -701,17 +745,7 @@ with tab_perf:
         if active_returns.std(ddof=1) > 0
         else np.nan
     )
-    falling_bnd = float(result["state_weights"].loc["Falling", "BND"])
-    rising_bnd = float(result["state_weights"].loc["Rising", "BND"])
-    target_bnd = result["targets"]["BND"]
-    state = pd.Series(
-        np.where(
-            (target_bnd - falling_bnd).abs() <= (target_bnd - rising_bnd).abs(),
-            "Falling",
-            "Rising",
-        ),
-        index=result["targets"].index,
-    )
+    state = regime_states(result)
     switches = int((state != state.shift()).sum() - 1)
     average_run = len(state) / max(switches, 1)
     counts = state.value_counts()
@@ -758,7 +792,7 @@ with tab_perf:
         "The fixed mix is the average of the two target states. A fast signal that switches often "
         "and spends roughly equal time in each state will track that average closely. The strategy's "
         "allocations still differ materially, but the timing adds little return. Slower lookbacks "
-        "reduce switches but do not automatically improve results — use the cost and lookback "
+        "or a confirmation band reduce switches but do not automatically improve results — use the "
         "sensitivity tables in Trades & costs to compare."
     )
 
@@ -801,9 +835,7 @@ with tab_risk:
 
     st.subheader("Yield regime")
     monthly_yield = result["monthly_yield"]
-    states = np.sign(monthly_yield.diff(int(lookback))).replace(0, np.nan).ffill().dropna()
-    states = states.loc[m.index[0]:]
-    regimes = states.map({-1.0: "Falling", 1.0: "Rising"})
+    regimes = regime_states(result).loc[m.index[0]:]
     regime_table = pd.DataFrame(
         {
             "Months": regimes.value_counts().reindex(["Falling", "Rising"]).fillna(0).astype(int),
@@ -814,7 +846,9 @@ with tab_risk:
     st.caption(
         f"The latest month-end 3-year yield is **{monthly_yield.iloc[-1]:.2f}%**, "
         f"a **{monthly_yield.diff(int(lookback)).iloc[-1]:+.2f} pp** change over the lookback. "
-        "The regime is the sign of that change; flat months carry forward the prior state."
+        f"The regime follows the sign of that change, but the **{confirmation:.0f} bps** "
+        "confirmation band holds the prior state until the move clears it; flat months also "
+        "carry forward."
     )
 
 with tab_trades:
@@ -844,7 +878,7 @@ with tab_trades:
         "cost assumption at its monthly rebalance."
     )
 
-    st.subheader("Cost and lookback sensitivity")
+    st.subheader("Cost, lookback and confirmation sensitivity")
     run_sensitivity = st.checkbox("Run sensitivity tables", value=False)
     if run_sensitivity:
         sens = sensitivity(
@@ -852,6 +886,7 @@ with tab_trades:
             second_falling,
             first_rising,
             int(lookback),
+            float(confirmation),
             float(cost),
             int(lag),
             float(capital),
@@ -874,10 +909,26 @@ with tab_trades:
             }
             for item in sens["lookback"]
         ]
+        confirmation_rows = [
+            {
+                "Confirmation band (bps)": item["label"],
+                "CAGR": f"{item['cagr']:.2%}",
+                "Sharpe": f"{item['sharpe']:.2f}",
+                "Max DD": f"{item['maxdd']:.2%}",
+            }
+            for item in sens["confirmation"]
+        ]
         st.dataframe(pd.DataFrame(cost_rows).set_index("Cost (bps/side)"), width="stretch")
         st.dataframe(pd.DataFrame(lookback_rows).set_index("Lookback (months)"), width="stretch")
+        st.dataframe(
+            pd.DataFrame(confirmation_rows).set_index("Confirmation band (bps)"),
+            width="stretch",
+        )
     else:
-        st.caption("Tick the box to recompute the cost and lookback grids. The main scenario is unchanged.")
+        st.caption(
+            "Tick the box to recompute the cost, lookback and confirmation grids. "
+            "The main scenario is unchanged."
+        )
 
 with tab_method:
     st.subheader("The rule")
@@ -887,7 +938,8 @@ with tab_method:
         "risk-on mix. Within the equity sleeve the ranked ETFs receive 50/25/15. When yields "
         "fall, SPY ranks first, the selected second-ranked ETF ranks second, and the other ranks "
         "third. When yields rise, the selected first-ranked ETF ranks first, the other ranks "
-        "second, and SPY ranks third. The bond sleeve is BND. Orders execute at the close of the "
+        "second, and SPY ranks third. The bond sleeve is BND. A confirmation band holds the "
+        "prior regime until the yield change clears the band. Orders execute at the close of the "
         "second U.S. trading session after the signal."
     )
     st.markdown(
@@ -895,7 +947,8 @@ with tab_method:
         **Default:** {int(BASELINE['falling_equity'])}% equities / {100 - int(BASELINE['falling_equity'])}% BND
         when yields fall; the split reverses when yields rise. Second-ranked ETF **{BASELINE['second_falling']}**,
         first-ranked when rising **{BASELINE['first_rising']}**, lookback **{BASELINE['lookback']} month**,
-        cost **{BASELINE['cost']:.0f} bps** per side, execution **t+{BASELINE['lag']}** close.
+        confirmation band **{BASELINE['confirmation']:.0f} bps**, cost **{BASELINE['cost']:.0f} bps**
+        per side, execution **t+{BASELINE['lag']}** close.
 
         **Data:** Yahoo Finance adjusted OHLC for SPY, RSP, SPHQ and BND; FRED DGS3 for the
         3-year Treasury yield, with a one-Fed-business-day publication lag. Sample 1 January

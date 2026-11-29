@@ -62,17 +62,19 @@ Then commit the new `fx_replay_component/data.js`.
 
 This page backtests a monthly allocation of SPY, RSP, SPHQ and BND over
 2016–2025. It downloads adjusted ETF OHLC through `yfinance` and the
-3-year Treasury yield from FRED. Orders execute at the close of the second
-U.S. trading session after month-end, and the fixed mix uses the same ETFs,
-trading dates and cost assumptions.
+3-year Treasury yield from FRED. The confirmation band is optional: at 0 bps
+the regime changes on any nonzero yield move; at 5 bps it holds the prior
+regime until the move is at least 0.05 percentage points. Orders execute at
+the close of the second U.S. trading session after month-end, and the fixed
+mix uses the same ETFs, trading dates and cost assumptions.
 
 The dashboard uses the same dark shell as SPHQ Studio: KPI cards, six chart
 views (Growth, Price & trades, Exposure, Yield signal, Drawdown and Rolling
 24m), and performance, risk, trade and method tabs. The sidebar controls the
-equity/bond split, ETF ranks, yield lookback, trading cost, execution lag,
-initial capital and the ETF shown in the candle view. The default scenario
-reproduces the strategy notebook, including maximum drawdown, worst rolling
-24-month return and gross and net Sharpe.
+equity/bond split, ETF ranks, yield lookback, confirmation band, trading cost,
+execution lag, initial capital and the ETF shown in the candle view. The
+default scenario reproduces the strategy notebook, including maximum drawdown,
+worst rolling 24-month return and gross and net Sharpe.
 
 The original page and strategy implementation were assisted by Codex; the
 dashboard rebuild was implemented with DeepSeek V4.1 Flash via OpenCode. The
